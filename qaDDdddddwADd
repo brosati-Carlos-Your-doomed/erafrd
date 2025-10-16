@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Pong — HTML5 Canvas</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --fg: #e6eef8;
+      --accent: #00d1ff;
+      --accent2: #ffb86b;
+    }
+    html,body { height:100%; margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; background: var(--bg); color:var(--fg); }
+    #gameWrap { display:flex; align-items:center; justify-content:center; height:100%; }
+    canvas { background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); box-shadow: 0 6px 24px rgba(0,0,0,0.6); border-radius:8px; image-rendering: optimizeSpeed; }
+    .ui {
+      position: absolute;
+      top:18px;
+      left:50%;
+      transform:translateX(-50%);
+      text-align:center;
+      pointer-events:none;
+    }
+    .score { font-size: 20px; letter-spacing: 6px; color:var(--fg); }
+    .hint { margin-top:6px; font-size:12px; color:rgba(230,238,248,0.7); }
+    .overlay {
+      position: absolute;
+      bottom:24px;
+      left:50%;
+      transform:translateX(-50%);
+      font-size:13px;
+      color:rgba(230,238,248,0.85);
+      background: rgba(255,255,255,0.02);
+      padding:10px 14px;
+      border-radius:8px;
+      pointer-events:none;
+    }
+    small { color:rgba(230,238,248,0.6); display:block; margin-top:6px; }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="c" width="900" height="600" aria-label="Pong game"></canvas>
+    <div class="ui">
+      <div class="score" id="score">PLAYER A 0 — 0 PLAYER B</div>
+      <div class="hint" id="hint">W/S and Up/Down to move — Space to pause, R to restart, 1 for 1P, 2 for 2P</div>
+    </div>
+    <div class="overlay" id="overlay">First to 10 wins. Press Space to start / resume.</div>
+  </div>
+
+  <script>
+    // Pong game — single file HTML5 canvas
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+
+    // Game state
+    const state = {
+      running: false,
+      paused: true,
+      mode: '1P', // '1P' or '2P'
+      maxScore: 10,
+      winner: null
+    };
+
+    // Entities
+    const paddle = (x) => ({
+      x, y: H/2 - 50, w: 12, h: 100, vy: 0, speed: 6
+    });
+
+    let left = paddle(30);
+    let right = paddle(W - 30 - 12);
+
+    const ball = {
+      x: W/2, y: H/2, r: 8,
+      vx: 0, vy: 0, speed: 6, maxSpeed: 18
+    };
+
+    const score = { left: 0, right: 0 };
+
+    // Controls
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.key.toLowerCase()] = true;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePause();
+      } else if (e.key.toLowerCase() === 'r') {
+        resetMatch();
+      } else if (e.key === '1') {
+        setMode('1P');
+      } else if (e.key === '2') {
+        setMode('2P');
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.key.toLowerCase()] = false;
+    });
+
+    // UI
+    const scoreEl = document.getElementById('score');
+    const hintEl = document.getElementById('hint');
+    const overlayEl = document.getElementById('overlay');
+
+    function setMode(m) {
+      state.mode = m;
+      overlayEl.textContent = `Mode: ${m}. First to ${state.maxScore} wins. Press Space to start.`;
+      resetMatch();
+    }
+
+    function togglePause() {
+      if (!state.running) {
+        startRound();
+        state.running = true;
+        state.paused = false;
+        overlayEl.style.display = 'none';
+      } else {
+        state.paused = !state.paused;
+        overlayEl.style.display = state.paused ? 'block' : 'none';
+        overlayEl.textContent = state.paused ? 'Paused — press Space to resume' : '';
+      }
+    }
+
+    function resetBall(direction = null) {
+      ball.x = W/2;
+      ball.y = H/2;
+      ball.speed = 6;
+      // random angle but not too vertical
